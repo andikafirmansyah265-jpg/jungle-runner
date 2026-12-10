@@ -1,0 +1,330 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dino Dash</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: #f3f5f8;
+    font-family: Arial, sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+}
+
+.game {
+    width: 90%;
+    max-width: 750px;
+    background: white;
+    padding: 25px;
+    border-radius: 20px;
+    text-align: center;
+    box-shadow: 0 5px 25px #0002;
+}
+
+h1 {
+    color: #263449;
+}
+
+.score {
+    display: flex;
+    justify-content: space-between;
+    font-weight: bold;
+    color: #334155;
+    margin-bottom: 15px;
+}
+
+canvas {
+    width: 100%;
+    background: #e9f5ff;
+    border: 2px solid #cbd5e1;
+    border-radius: 10px;
+    display: block;
+}
+
+button {
+    border: none;
+    padding: 13px 25px;
+    margin: 8px;
+    border-radius: 10px;
+    background: #2563eb;
+    color: white;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #1d4ed8;
+}
+
+.controls {
+    margin-top: 15px;
+}
+
+#message {
+    color: #475569;
+    font-weight: bold;
+    min-height: 24px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="game">
+
+    <h1>🦖 DINO DASH</h1>
+
+    <div class="score">
+        <span>SCORE: <span id="score">00000</span></span>
+        <span>BEST: <span id="best">00000</span></span>
+    </div>
+
+    <canvas id="canvas" width="700" height="250"></canvas>
+
+    <p id="message">
+        Lompat kaktus dan hindari burung!
+    </p>
+
+    <button onclick="startGame()">MULAI BERLARI</button>
+
+    <div class="controls">
+        <button onclick="jump()">⬆ LOMPAT</button>
+        <button onclick="duck(true)" 
+        onpointerdown="duck(true)"
+        onpointerup="duck(false)"
+        onpointerleave="duck(false)">⬇ TUNDUK</button>
+    </div>
+
+</div>
+
+<script>
+
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+let dino, obstacles, score, speed;
+let playing = false;
+let frame = 0;
+let best = Number(localStorage.getItem("dinoBest")) || 0;
+
+document.getElementById("best").textContent =
+String(best).padStart(5, "0");
+
+function reset() {
+    dino = {
+        x: 65,
+        y: 180,
+        width: 40,
+        height: 45,
+        velocity: 0,
+        jumping: false,
+        ducking: false
+    };
+
+    obstacles = [];
+    score = 0;
+    speed = 5;
+    frame = 0;
+}
+
+function drawDino() {
+    ctx.fillStyle = "#168447";
+
+    if (dino.ducking && !dino.jumping) {
+        ctx.fillRect(dino.x, 205, 48, 20);
+        ctx.fillRect(dino.x + 30, 198, 20, 15);
+        ctx.fillStyle = "white";
+        ctx.fillRect(dino.x + 42, 202, 4, 4);
+    } else {
+        ctx.fillRect(dino.x, dino.y, 35, 35);
+        ctx.fillRect(dino.x + 22, dino.y - 12, 25, 22);
+
+        ctx.fillStyle = "white";
+        ctx.fillRect(dino.x + 37, dino.y - 8, 5, 5);
+
+        ctx.fillStyle = "#168447";
+        ctx.fillRect(dino.x + 5, dino.y + 30, 8, 15);
+        ctx.fillRect(dino.x + 25, dino.y + 30, 8, 15);
+    }
+}
+
+function drawObstacles() {
+    obstacles.forEach(o => {
+        if (o.type === "cactus") {
+            ctx.fillStyle = "#25864b";
+            ctx.fillRect(o.x, o.y, 18, 45);
+            ctx.fillRect(o.x - 10, o.y + 15, 10, 8);
+            ctx.fillRect(o.x - 10, o.y + 10, 7, 13);
+            ctx.fillRect(o.x + 18, o.y + 22, 9, 8);
+            ctx.fillRect(o.x + 20, o.y + 15, 7, 15);
+        } else {
+            ctx.fillStyle = "#7c3aed";
+            ctx.fillRect(o.x, o.y, 35, 15);
+            ctx.fillRect(o.x + 10, o.y - 10, 20, 12);
+            ctx.fillStyle = "#4c1d95";
+            ctx.fillRect(o.x + 10, o.y + 12, 10, 5);
+        }
+    });
+}
+
+function drawGround() {
+    ctx.fillStyle = "#64748b";
+    ctx.fillRect(0, 225, 700, 2);
+
+    for (let i = 0; i < 700; i += 35) {
+        ctx.fillRect(i, 235, 3, 2);
+    }
+}
+
+function jump() {
+    if (!playing) return;
+
+    if (!dino.jumping) {
+        dino.velocity = -12;
+        dino.jumping = true;
+    }
+}
+
+function duck(value) {
+    if (dino && !dino.jumping) {
+        dino.ducking = value;
+    }
+}
+
+function createObstacle() {
+    let type = Math.random() > 0.7 ? "bird" : "cactus";
+
+    obstacles.push({
+        x: 700,
+        y: type === "bird" ? 180 : 180,
+        width: type === "bird" ? 35 : 20,
+        height: type === "bird" ? 20 : 45,
+        type: type
+    });
+}
+
+function collision(a, b) {
+    let ay = a.ducking ? 205 : a.y;
+    let ah = a.ducking ? 20 : 35;
+
+    return (
+        a.x + 30 > b.x + 3 &&
+        a.x + 5 < b.x + b.width - 3 &&
+        ay + ah > b.y + 5 &&
+        ay < b.y + b.height
+    );
+}
+
+function update() {
+    if (!playing) return;
+
+    frame++;
+
+    ctx.clearRect(0, 0, 700, 250);
+
+    drawGround();
+
+    // Gerakan dinosaurus
+    if (dino.jumping) {
+        dino.y += dino.velocity;
+        dino.velocity += 0.6;
+
+        if (dino.y >= 180) {
+            dino.y = 180;
+            dino.jumping = false;
+            dino.velocity = 0;
+        }
+    }
+
+    // Membuat rintangan
+    if (frame % Math.max(45, Math.floor(100 - speed * 5)) === 0) {
+        createObstacle();
+    }
+
+    obstacles.forEach(o => {
+        o.x -= speed;
+
+        if (collision(dino, o)) {
+            gameOver();
+        }
+    });
+
+    obstacles = obstacles.filter(o => o.x > -50);
+
+    drawObstacles();
+    drawDino();
+
+    // Score
+    score++;
+    speed += 0.001;
+
+    document.getElementById("score").textContent =
+        String(Math.floor(score / 5)).padStart(5, "0");
+
+    if (playing) {
+        requestAnimationFrame(update);
+    }
+}
+
+function startGame() {
+    reset();
+    playing = true;
+
+    document.getElementById("message").textContent =
+        "Ayo bertahan selama mungkin!";
+
+    update();
+}
+
+function gameOver() {
+    playing = false;
+
+    let finalScore = Math.floor(score / 5);
+
+    if (finalScore > best) {
+        best = finalScore;
+        localStorage.setItem("dinoBest", best);
+    }
+
+    document.getElementById("best").textContent =
+        String(best).padStart(5, "0");
+
+    document.getElementById("message").textContent =
+        "GAME OVER! Skor kamu: " + finalScore;
+}
+
+document.addEventListener("keydown", function(e) {
+    if (e.code === "Space" || e.code === "ArrowUp") {
+        e.preventDefault();
+        jump();
+    }
+
+    if (e.code === "ArrowDown") {
+        duck(true);
+    }
+});
+
+document.addEventListener("keyup", function(e) {
+    if (e.code === "ArrowDown") {
+        duck(false);
+    }
+});
+
+reset();
+drawGround();
+drawDino();
+
+</script>
+
+</body>
+</html>
